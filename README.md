@@ -59,11 +59,11 @@ migration+seed অটো চলে (`scripts/db-setup.mjs`) — আলাদা 
 | পেজ | ঠিকানা | কী আছে |
 |---|---|---|
 | Landing | `/` | রিটার্ন লসের সমস্যা, ফিচার, দাম ৳499/999/1,999, ফ্রি ট্রায়াল |
-| Login / Signup | `/login`, `/signup` | ইমেইল+পাসওয়ার্ড (Google শীঘ্রই), signup-এ দোকান + ১৪ দিন ট্রায়াল |
+| Login / Signup | `/login`, `/signup` | ইমেইল+পাসওয়ার্ড, Google login (env বসালে), signup-এ দোকান + ১৪ দিন ট্রায়াল |
 | Seller Dashboard | `/dashboard` | আজকের অর্ডার/ডেলিভারি/রিটার্ন/COD কার্ড, কল লিস্ট, সাপ্তাহিক গ্রাফ |
 | Orders | `/orders` | স্ট্যাটাস ফিল্টার, নম্বর/নাম সার্চ, ঝুঁকির ব্যাজ |
 | নতুন অর্ডার | `/orders/new` | ৩০ সেকেন্ডের ফর্ম, COD হিসাব অটো, নম্বর দিলেই ঝুঁকি যাচাই |
-| Order detail | `/orders/[id]` | কাস্টমার ইতিহাস, লাভ, স্ট্যাটাস বদল, রিটার্ন কারণ, কুরিয়ার/ট্র্যাকিং |
+| Order detail | `/orders/[id]` | কাস্টমার ইতিহাস, লাভ, স্ট্যাটাস বদল, রিটার্ন কারণ (বাধ্যতামূলক), Steadfast বুকিং/স্ট্যাটাস sync, WhatsApp/SMS কনফার্মেশন মেসেজ |
 | ঝুঁকি যাচাই | `/fraud-check` | নম্বর দিয়ে নিজের দোকানের আগের ইতিহাস ও পরামর্শ |
 | Customers | `/customers` | কাস্টমার তালিকা, ঝুঁকির ব্যাজ, সার্চ |
 | Products | `/products` | পণ্য যোগ/সম্পাদনা/মোছা, স্টক সতর্কতা, লাভ |
@@ -71,14 +71,60 @@ migration+seed অটো চলে (`scripts/db-setup.mjs`) — আলাদা 
 | Settings | `/settings` | দোকানের তথ্য, ডেলিভারি চার্জ, প্যাকেজ + bKash/Nagad TrxID জমা |
 | Admin | `/admin` | সব সেলার, পেমেন্ট অনুমোদন/বাতিল, প্যাকেজ চালু/বন্ধ, MRR (শুধু admin) |
 
+## Steadfast কুরিয়ার চালু করা
+
+কোড তৈরি — শুধু merchant key বসালেই চালু হবে:
+
+1. Steadfast merchant প্যানেলে login করে API key ও secret key নিন
+   (merchant অ্যাকাউন্ট না থাকলে আগে Steadfast-এ merchant হিসেবে নিবন্ধন করুন)।
+2. Vercel → f-commerce-seller → Settings → Environment Variables-এ বসান:
+   `STEADFAST_API_KEY` আর `STEADFAST_SECRET_KEY` (সব environment), তারপর redeploy।
+3. অর্ডার কনফার্ম করে অর্ডার পেজে "Steadfast-এ বুকিং করুন" চাপলেই consignment
+   তৈরি হবে, ট্র্যাকিং নম্বর সেভ হবে, স্ট্যাটাস "পাঠানো হয়েছে" হবে।
+   "স্ট্যাটাস sync" চাপলে Steadfast থেকে ডেলিভারি/রিটার্ন অবস্থা এসে
+   অর্ডার স্ট্যাটাস অটো বদলাবে (রিটার্নে স্টকও ফেরত আসবে)।
+
+Key না বসানো পর্যন্ত অর্ডার পেজে সৎভাবে "কুরিয়ার API key বসানো হয়নি" দেখাবে,
+আর কুরিয়ারের নাম + ট্র্যাকিং নম্বর হাতে লিখে রাখা যাবে। Key কখনো ওয়েবসাইটে
+বা code-এ লিখবেন না — শুধু Vercel env-এ। সতর্কতা: Steadfast-এর sandbox নেই,
+live key দিয়ে বুকিং মানেই আসল পার্সেল তৈরি হবে। এই client public API
+documentation (portal.packzy.com/api/v1, `/create_order`,
+`/status_by_trackingcode`) অনুযায়ী বানানো, কিন্তু live merchant key দিয়ে
+এখনো যাচাই করা হয়নি — প্রথম বুকিংটা আসল অর্ডার দিয়েই সাবধানে পরীক্ষা করুন।
+
+## Google login চালু করা
+
+কোড তৈরি — শুধু OAuth client বসালেই চালু হবে (ফ্রি):
+
+1. console.cloud.google.com-এ প্রজেক্ট বানান (বা আগেরটা ব্যবহার করুন)।
+2. APIs & Services → OAuth consent screen: External, অ্যাপের নাম SellerOps,
+   আপনার ইমেইল দিন, সেভ করুন।
+3. APIs & Services → Credentials → Create credentials → OAuth client ID →
+   Web application। Authorized redirect URI-তে ঠিক এইটা বসান:
+   `https://f-commerce-seller.vercel.app/api/auth/google/callback`
+4. Client ID ও Client secret নিয়ে Vercel Environment Variables-এ বসান:
+   `GOOGLE_CLIENT_ID` আর `GOOGLE_CLIENT_SECRET`, তারপর redeploy।
+5. Login/signup পেজে Google বাটন চালু হয়ে যাবে। নতুন Google user-এর
+   দোকান + ১৪ দিন trial অটো তৈরি হবে; আগের ইমেইল অ্যাকাউন্ট থাকলে একই
+   অ্যাকাউন্টে ঢুকবে।
+
+Env না বসানো পর্যন্ত বাটন disabled "শীঘ্রই আসছে" থাকবে, ইমেইল login চলবে।
+Live Google অ্যাকাউন্ট দিয়ে এই flow এখনো যাচাই করা হয়নি — key বসানোর পর
+নিজের Google অ্যাকাউন্ট দিয়ে একবার login করে পরীক্ষা করুন।
+
+## কাস্টমার মেসেজ
+
+অর্ডার পেজে স্ট্যাটাস অনুযায়ী বাংলা মেসেজ তৈরি থাকে (কনফার্মেশন / পাঠানোর /
+ধন্যবাদের) — WhatsApp লিংক, SMS লিংক, বা copy করে পাঠানো যায়। কোনো SMS
+gateway খরচ নেই; মেসেজ সেলারের নিজের নম্বর থেকেই যায়।
+
 ## যা এখনো বাকি (সৎভাবে)
 
-- কুরিয়ার API বুকিং (Steadfast/Pathao/RedX) — এখন কুরিয়ারের নাম + ট্র্যাকিং নম্বর
-  হাতে লিখে রাখা যায়, অটো বুকিং পরের ধাপে।
-- Google login — বাটন আছে, "শীঘ্রই আসছে" লেখা; ইমেইল login-ই এখন আসল।
-- SMS/WhatsApp কনফার্মেশন, অর্ডার লিমিট প্রয়োগ, পাসওয়ার্ড রিসেট — পরের phase।
+- Pathao/RedX API বুকিং — Steadfast-ই প্রথম; বাকিগুলোতে হাতে ট্র্যাকিং।
+- অর্ডার লিমিট প্রয়োগ, পাসওয়ার্ড রিসেট — পরের phase।
 - ঝুঁকি যাচাই শুধু নিজের দোকানের ডেটা থেকে — অন্য দোকানের ডেটা ব্যবহারের আগে
-  আইনি যাচাই দরকার।
+  আইনি যাচাই দরকার। Steadfast-এর নিজস্ব fraud check API ব্যবহার করা হয়নি
+  (অন্য দোকানের ডেটা — আইনি যাচাই ছাড়া নয়)।
 
 ## টেস্ট
 

@@ -8,6 +8,13 @@
       "when": 1798086898183,
       "tag": "0000_init",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1798088597284,
+      "tag": "0001_courier-fields",
+      "breakpoints": true
     }
   ]
 }

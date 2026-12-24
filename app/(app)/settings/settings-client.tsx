@@ -7,10 +7,12 @@ import { taka } from "@/lib/mock-data";
 import { submitPaymentAction, updateSettingsAction } from "@/lib/actions";
 import type { PackageOption, ShopSettings } from "@/lib/data";
 
-export default function SettingsClient({ settings, packages, demo }: {
+export default function SettingsClient({ settings, packages, demo, courierConfigured, googleConfigured }: {
   settings: ShopSettings;
   packages: PackageOption[];
   demo: boolean;
+  courierConfigured: boolean;
+  googleConfigured: boolean;
 }) {
   const router = useRouter();
   const [saved, setSaved] = useState(false);
@@ -66,7 +68,11 @@ export default function SettingsClient({ settings, packages, demo }: {
                 <option>Pathao</option>
                 <option>RedX</option>
               </select>
-              <p className="mt-1 text-xs text-gray-400">কুরিয়ার API বুকিং পরের ধাপে আসবে।</p>
+              <p className="mt-1 text-xs text-gray-400">
+                {courierConfigured
+                  ? "✓ Steadfast API key বসানো আছে — অর্ডার পেজ থেকে এক ক্লিকে বুকিং হবে।"
+                  : "কুরিয়ার API key বসানো হয়নি — নিচের কার্ডে নির্দেশনা আছে।"}
+              </p>
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div>
@@ -117,6 +123,42 @@ export default function SettingsClient({ settings, packages, demo }: {
               </div>
               <button onClick={submitPay} className={`${btnPrimary} w-full`}>পেমেন্ট জমা দিন</button>
               {payMsg && <p className="rounded-xl bg-gray-50 px-3 py-2 text-sm">{payMsg}</p>}
+            </div>
+          </Card>
+          <Card>
+            <h2 className="font-bold">কুরিয়ার ও Google login সংযোগ</h2>
+            <div className="mt-2 space-y-3 text-sm">
+              <p>
+                <span className="font-semibold">Steadfast কুরিয়ার:</span>{" "}
+                {courierConfigured ? (
+                  <span className="text-emerald-700">✓ চালু আছে</span>
+                ) : (
+                  <span className="text-amber-700">API key বসানো হয়নি</span>
+                )}
+              </p>
+              {!courierConfigured && (
+                <p className="text-gray-500">
+                  Steadfast merchant প্যানেল থেকে API key ও secret key নিয়ে Vercel-এর
+                  Environment Variables-এ <code>STEADFAST_API_KEY</code> ও{" "}
+                  <code>STEADFAST_SECRET_KEY</code> বসিয়ে redeploy করুন। Key এখানে
+                  (ওয়েবসাইটে) কখনো লিখবেন না — শুধু Vercel env-এ থাকবে, কারো কাছে দেখা যাবে না।
+                </p>
+              )}
+              <p>
+                <span className="font-semibold">Google login:</span>{" "}
+                {googleConfigured ? (
+                  <span className="text-emerald-700">✓ চালু আছে</span>
+                ) : (
+                  <span className="text-amber-700">বসানো হয়নি</span>
+                )}
+              </p>
+              {!googleConfigured && (
+                <p className="text-gray-500">
+                  Google Cloud Console থেকে OAuth client বানিয়ে Vercel env-এ{" "}
+                  <code>GOOGLE_CLIENT_ID</code> ও <code>GOOGLE_CLIENT_SECRET</code> বসালে
+                  login পেজে Google বাটন চালু হবে। ধাপে ধাপে নির্দেশনা README-তে আছে।
+                </p>
+              )}
             </div>
           </Card>
           <Card>

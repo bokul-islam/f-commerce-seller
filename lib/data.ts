@@ -52,6 +52,7 @@ export async function getOrders(shopId: string | null): Promise<Order[]> {
       status: o.status,
       courier: o.courier ?? undefined,
       tracking: o.tracking ?? undefined,
+      courierStatus: o.courierStatus ?? undefined,
       returnReason: o.returnReason ?? undefined,
       date: bnDate(o.createdAt),
       createdAt: o.createdAt.toISOString(),

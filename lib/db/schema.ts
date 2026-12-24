@@ -104,6 +104,8 @@ export const orders = pgTable("orders", {
   advancePaid: integer("advance_paid").notNull().default(0),
   courier: text("courier"),
   tracking: text("tracking"),
+  courierConsignmentId: text("courier_consignment_id"),
+  courierStatus: text("courier_status"),
   returnReason: text("return_reason"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),

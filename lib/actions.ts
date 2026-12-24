@@ -9,7 +9,11 @@ import {
 } from "./db/schema";
 import { createSession, destroySession, getCurrentUser } from "./auth";
 import { hashPassword, verifyPassword } from "./password";
-import { canTransition, cleanAmount, cleanText, emailOk, phoneOk } from "./validate";
+import { canTransition, cleanAmount, cleanText, districtOk, emailOk, normalizePhone } from "./validate";
+import {
+  createSteadfastConsignment, getSteadfastStatusByTracking,
+  mapSteadfastStatus, steadfastConfigured, steadfastStatusLabel,
+} from "./courier";
 import {
   historyFromOrders, riskFromHistory, type OrderStatus,
 } from "./mock-data";
@@ -25,11 +29,11 @@ export async function signupAction(input: {
 }): Promise<ActionResult> {
   const shop = cleanText(input.shop, 120);
   const name = cleanText(input.name, 120);
-  const phone = cleanText(input.phone, 20);
+  const phone = normalizePhone(cleanText(input.phone, 20));
   const email = cleanText(input.email, 200).toLowerCase();
   if (!shop) return fail("দোকান/পেজের নাম দিন");
   if (!name) return fail("আপনার নাম দিন");
-  if (!phoneOk(phone)) return fail("সঠিক ১১ ডিজিটের মোবাইল নম্বর দিন (01 দিয়ে শুরু)");
+  if (!phone) return fail("সঠিক ১১ ডিজিটের মোবাইল নম্বর দিন (01 দিয়ে শুরু)");
   if (!emailOk(email)) return fail("সঠিক ইমেইল দিন");
   if (input.password.length < 6) return fail("পাসওয়ার্ড কমপক্ষে ৬ অক্ষরের হতে হবে");
   const db = getDb();
@@ -72,8 +76,8 @@ export async function logoutAction() {
 
 // ---------- Fraud/history check (শুধু নিজের দোকান) ----------
 export async function checkPhoneAction(phone: string) {
-  const p = cleanText(phone, 20);
-  if (!phoneOk(p)) return { ok: false as const, error: "সঠিক ১১ ডিজিটের মোবাইল নম্বর দিন (01 দিয়ে শুরু)" };
+  const p = normalizePhone(cleanText(phone, 20));
+  if (!p) return { ok: false as const, error: "সঠিক ১১ ডিজিটের মোবাইল নম্বর দিন (01 দিয়ে শুরু)" };
   const user = await getCurrentUser();
   const list = await getOrders(user?.shopId ?? null);
   const history = historyFromOrders(list, p);
@@ -86,16 +90,16 @@ export async function createOrderAction(input: {
   productId: string; price: number; deliveryCharge: number; advance: number;
 }): Promise<ActionResult> {
   const customer = cleanText(input.customer, 120);
-  const phone = cleanText(input.phone, 20);
+  const phone = normalizePhone(cleanText(input.phone, 20));
   const address = cleanText(input.address, 300);
   const district = cleanText(input.district, 60);
   const price = cleanAmount(input.price);
   const deliveryCharge = cleanAmount(input.deliveryCharge);
   const advance = cleanAmount(input.advance);
   if (!customer) return fail("কাস্টমারের নাম দিন");
-  if (!phoneOk(phone)) return fail("সঠিক ১১ ডিজিটের মোবাইল নম্বর দিন (01 দিয়ে শুরু)");
+  if (!phone) return fail("সঠিক ১১ ডিজিটের মোবাইল নম্বর দিন (01 দিয়ে শুরু)");
   if (!address) return fail("ঠিকানা দিন");
-  if (!district) return fail("জেলা বাছুন");
+  if (!districtOk(district)) return fail("তালিকা থেকে জেলা বাছুন");
   if (price === null || price <= 0) return fail("পণ্যের দাম দিন");
   if (deliveryCharge === null || advance === null) return fail("চার্জ/অগ্রিমের পরিমাণ ঠিক করুন");
   if (advance > price + deliveryCharge) return fail("অগ্রিম মোট COD-এর বেশি হতে পারে না");
@@ -181,6 +185,9 @@ export async function updateOrderStatusAction(input: {
   if (!order) return fail("অর্ডার পাওয়া যায়নি");
   if (!canTransition(order.status, input.to)) {
     return fail("এই স্ট্যাটাস থেকে ওই ধাপে যাওয়া যায় না");
+  }
+  if (input.to === "returned" && !cleanText(input.returnReason ?? "", 120)) {
+    return fail("রিটার্নের কারণ বাছুন — কারণ ছাড়া রিটার্ন সেভ হবে না");
   }
   await db
     .update(orders)
@@ -277,14 +284,16 @@ export async function updateSettingsAction(input: {
   deliveryInside: number; deliveryOutside: number;
 }): Promise<ActionResult> {
   const name = cleanText(input.name, 120);
-  const phone = cleanText(input.phone, 20);
-  const bkash = cleanText(input.bkash, 20);
+  const phoneRaw = cleanText(input.phone, 20);
+  const bkashRaw = cleanText(input.bkash, 20);
+  const phone = phoneRaw ? normalizePhone(phoneRaw) : "";
+  const bkash = bkashRaw ? normalizePhone(bkashRaw) : "";
   const courier = cleanText(input.courier, 60);
   const inside = cleanAmount(input.deliveryInside, 100_000);
   const outside = cleanAmount(input.deliveryOutside, 100_000);
   if (!name) return fail("দোকানের নাম দিন");
-  if (phone && !phoneOk(phone)) return fail("সঠিক মোবাইল নম্বর দিন");
-  if (bkash && !phoneOk(bkash)) return fail("সঠিক bKash নম্বর দিন");
+  if (phoneRaw && !phone) return fail("সঠিক মোবাইল নম্বর দিন");
+  if (bkashRaw && !bkash) return fail("সঠিক bKash নম্বর দিন");
   if (inside === null || outside === null) return fail("ডেলিভারি চার্জ ঠিক করুন");
   const db = getDb();
   const user = await getCurrentUser();
@@ -393,4 +402,114 @@ export async function adminToggleSubscriptionAction(shopId: string, active: bool
     .where(eq(subscriptions.id, existing.id));
   revalidatePath("/admin");
   return { ok: true };
+}
+
+// ---------- Courier (Steadfast) ----------
+// API key env-এ না থাকলে সৎভাবে জানানো হয়; হাতে ট্র্যাকিং লেখা আগের মতোই চলবে।
+export async function bookCourierAction(code: string): Promise<ActionResult & { tracking?: string }> {
+  const db = getDb();
+  const user = await getCurrentUser();
+  if (!db || !user?.shopId) return fail("Demo মোডে কুরিয়ার বুকিং হয় না");
+  if (!steadfastConfigured()) {
+    return fail("কুরিয়ার API key বসানো হয়নি — Vercel env-এ STEADFAST_API_KEY ও STEADFAST_SECRET_KEY বসালে বুকিং চালু হবে। ততক্ষণ ট্র্যাকিং নম্বর হাতে লিখে রাখুন।");
+  }
+  const [row] = await db
+    .select({ order: orders, customer: customers })
+    .from(orders)
+    .innerJoin(customers, eq(orders.customerId, customers.id))
+    .where(and(eq(orders.shopId, user.shopId), eq(orders.code, code)))
+    .limit(1);
+  if (!row) return fail("অর্ডার পাওয়া যায়নি");
+  const { order, customer } = row;
+  if (order.status !== "confirmed") {
+    return fail("আগে অর্ডার কনফার্ম করুন, তারপর কুরিয়ারে বুকিং দিন");
+  }
+  if (order.tracking) return fail("এই অর্ডারে আগেই ট্র্যাকিং নম্বর আছে");
+  const items = await db.select().from(orderItems).where(eq(orderItems.orderId, order.id));
+  const codAmount =
+    items.reduce((sum, i) => sum + i.price * i.quantity, 0) +
+    order.deliveryCharge -
+    order.advancePaid;
+  // invoice merchant account-এ unique হতে হয় — দোকানভেদে আলাদা রাখতে shop prefix।
+  const invoice = `SO-${user.shopId.replace(/-/g, "").slice(0, 8)}-${order.code}`;
+  const res = await createSteadfastConsignment({
+    invoice,
+    recipientName: customer.name,
+    recipientPhone: customer.phone,
+    recipientAddress: `${order.address}, ${order.district}`,
+    codAmount,
+    note: items.map((i) => i.name).join(", "),
+  });
+  if (!res.ok) return fail(res.error);
+  await db
+    .update(orders)
+    .set({
+      status: "shipped",
+      courier: "Steadfast",
+      tracking: res.data.trackingCode,
+      courierConsignmentId: res.data.consignmentId || null,
+      courierStatus: res.data.status,
+      updatedAt: new Date(),
+    })
+    .where(eq(orders.id, order.id));
+  revalidatePath("/orders");
+  revalidatePath(`/orders/${code}`);
+  revalidatePath("/dashboard");
+  return { ok: true, tracking: res.data.trackingCode };
+}
+
+export async function syncCourierStatusAction(
+  code: string,
+): Promise<ActionResult & { courierStatus?: string; label?: string }> {
+  const db = getDb();
+  const user = await getCurrentUser();
+  if (!db || !user?.shopId) return fail("Demo মোডে স্ট্যাটাস sync হয় না");
+  if (!steadfastConfigured()) {
+    return fail("কুরিয়ার API key বসানো হয়নি — স্ট্যাটাস হাতে আপডেট করুন");
+  }
+  const [order] = await db
+    .select()
+    .from(orders)
+    .where(and(eq(orders.shopId, user.shopId), eq(orders.code, code)))
+    .limit(1);
+  if (!order) return fail("অর্ডার পাওয়া যায়নি");
+  if (!order.tracking) return fail("এই অর্ডারে ট্র্যাকিং নম্বর নেই");
+  const res = await getSteadfastStatusByTracking(order.tracking);
+  if (!res.ok) return fail(res.error);
+  const deliveryStatus = res.data.deliveryStatus;
+  const mapped = mapSteadfastStatus(deliveryStatus);
+  const label = steadfastStatusLabel[deliveryStatus] ?? deliveryStatus;
+
+  if (mapped && order.status === "shipped" && canTransition(order.status, mapped)) {
+    await db
+      .update(orders)
+      .set({
+        status: mapped,
+        courierStatus: deliveryStatus,
+        returnReason:
+          mapped === "returned" ? order.returnReason ?? "কুরিয়ার থেকে রিটার্ন" : order.returnReason,
+        updatedAt: new Date(),
+      })
+      .where(eq(orders.id, order.id));
+    if (mapped === "returned") {
+      const items = await db.select().from(orderItems).where(eq(orderItems.orderId, order.id));
+      for (const it of items) {
+        if (it.productId) {
+          await db
+            .update(products)
+            .set({ stock: sql`${products.stock} + ${it.quantity}` })
+            .where(and(eq(products.id, it.productId), eq(products.shopId, user.shopId)));
+        }
+      }
+    }
+  } else {
+    await db
+      .update(orders)
+      .set({ courierStatus: deliveryStatus, updatedAt: new Date() })
+      .where(eq(orders.id, order.id));
+  }
+  revalidatePath("/orders");
+  revalidatePath(`/orders/${code}`);
+  revalidatePath("/dashboard");
+  return { ok: true, courierStatus: deliveryStatus, label };
 }

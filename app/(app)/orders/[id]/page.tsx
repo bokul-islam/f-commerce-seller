@@ -4,6 +4,7 @@ import { historyFromOrders, riskFromHistory } from "@/lib/mock-data";
 import { getCurrentUser } from "@/lib/auth";
 import { getOrders, getShopSettings } from "@/lib/data";
 import OrderDetailClient from "./order-detail-client";
+import { steadfastConfigured } from "@/lib/courier";
 
 export default async function OrderDetail({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -29,6 +30,8 @@ export default async function OrderDetail({ params }: { params: Promise<{ id: st
       risk={riskFromHistory(history)}
       demo={user?.demo ?? true}
       defaultCourier={settings.courier}
+      courierConfigured={steadfastConfigured()}
+      shopName={user?.shopName ?? settings.name}
     />
   );
 }
