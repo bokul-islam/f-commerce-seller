@@ -2,26 +2,36 @@
 
 import { useState } from "react";
 import { Card, PageHeader, RiskBadge, btnPrimary, inputCls } from "@/components/ui";
-import { historyFor, riskFor } from "@/lib/mock-data";
+import type { CustomerHistory, Risk } from "@/lib/mock-data";
+import { checkPhoneAction } from "@/lib/actions";
+
+interface CheckResult {
+  history: CustomerHistory;
+  risk: { risk: Risk; label: string; color: string };
+}
 
 export default function FraudCheck() {
   const [phone, setPhone] = useState("");
-  const [result, setResult] = useState<string | null>(null);
+  const [result, setResult] = useState<CheckResult | null>(null);
   const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
 
-  function check(e: React.FormEvent) {
+  async function check(e: React.FormEvent) {
     e.preventDefault();
-    if (!/^01[3-9]\d{8}$/.test(phone)) {
-      setError("সঠিক ১১ ডিজিটের মোবাইল নম্বর দিন (01 দিয়ে শুরু)");
+    setBusy(true);
+    const res = await checkPhoneAction(phone);
+    setBusy(false);
+    if (!res.ok) {
+      setError(res.error);
       setResult(null);
       return;
     }
     setError("");
-    setResult(phone);
+    setResult({ history: res.history, risk: res.risk });
   }
 
-  const history = result ? historyFor(result) : null;
-  const risk = result ? riskFor(result) : null;
+  const history = result?.history ?? null;
+  const risk = result?.risk ?? null;
 
   return (
     <div>
@@ -33,7 +43,7 @@ export default function FraudCheck() {
       </p>
       <form onSubmit={check} className="flex gap-2">
         <input className={inputCls} inputMode="numeric" placeholder="কাস্টমারের মোবাইল নম্বর" value={phone} onChange={(e) => setPhone(e.target.value)} />
-        <button className={`${btnPrimary} shrink-0 px-6`}>যাচাই করুন</button>
+        <button disabled={busy} className={`${btnPrimary} shrink-0 px-6`}>{busy ? "…" : "যাচাই করুন"}</button>
       </form>
       {error && <p className="mt-3 rounded-xl bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
 
@@ -65,7 +75,7 @@ export default function FraudCheck() {
             {risk.risk === "low" && "✓ এই কাস্টমার আগে সফলভাবে অর্ডার নিয়েছেন। নিশ্চিন্তে পাঠাতে পারেন।"}
             {risk.risk === "new-customer" && "নতুন কাস্টমার — কল করে অর্ডার কনফার্ম করে পাঠান। সন্দেহ হলে ডেলিভারি চার্জ অগ্রিম নিন।"}
           </p>
-          <p className="mt-2 text-xs text-gray-400">এখন শুধু আপনার দোকানের mock ডেটা থেকে দেখাচ্ছে। অন্য দোকানের ডেটা ব্যবহারের আগে আইনি যাচাই দরকার।</p>
+          <p className="mt-2 text-xs text-gray-400">শুধু আপনার দোকানের অর্ডার ইতিহাস থেকে দেখাচ্ছে। অন্য দোকানের ডেটা ব্যবহারের আগে আইনি যাচাই দরকার।</p>
         </Card>
       )}
     </div>

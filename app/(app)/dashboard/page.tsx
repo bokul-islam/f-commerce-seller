@@ -1,9 +1,21 @@
 import Link from "next/link";
 import { Card, PageHeader, StatCard, StatusBadge, RiskBadge, btnPrimary } from "@/components/ui";
-import { orders, cod, riskFor, taka, weeklySales } from "@/lib/mock-data";
+import { cod, riskFromOrders, taka } from "@/lib/mock-data";
+import { getCurrentUser } from "@/lib/auth";
+import { getOrders, weeklyFromOrders } from "@/lib/data";
 
-export default function Dashboard() {
-  const today = orders.filter((o) => o.date.startsWith("আজ"));
+export default async function Dashboard() {
+  const user = await getCurrentUser();
+  const orders = await getOrders(user?.shopId ?? null);
+  const weeklySales = weeklyFromOrders(orders);
+  const isToday = (iso?: string) => {
+    if (!iso) return false;
+    const d = new Date(iso); const now = new Date();
+    return d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth() && d.getDate() === now.getDate();
+  };
+  const today = orders.some((o) => o.createdAt)
+    ? orders.filter((o) => isToday(o.createdAt))
+    : orders.filter((o) => o.date.startsWith("আজ"));
   const delivered = orders.filter((o) => o.status === "delivered");
   const returned = orders.filter((o) => o.status === "returned");
   const codPending = orders
@@ -20,7 +32,7 @@ export default function Dashboard() {
       />
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <StatCard title="আজকের অর্ডার" value={`${today.length}টি`} sub="গতকাল ছিল ২টি (mock)" accent="text-blue-700" />
+        <StatCard title="আজকের অর্ডার" value={`${today.length}টি`} sub={user?.demo ? "demo ডেটা" : "আজকের নতুন অর্ডার"} accent="text-blue-700" />
         <StatCard title="ডেলিভারি হয়েছে" value={`${delivered.length}টি`} sub="সাম্প্রতিক অর্ডার থেকে" accent="text-emerald-700" />
         <StatCard title="রিটার্ন" value={`${returned.length}টি`} sub="কারণ রিপোর্টে দেখুন" accent="text-red-600" />
         <StatCard title="COD আটকে আছে" value={taka(codPending)} sub="কুরিয়ারের কাছে পাওনা" accent="text-orange-600" />
@@ -32,7 +44,7 @@ export default function Dashboard() {
         <p className="mt-0.5 text-sm text-gray-600">পাঠানোর আগে কল করে কনফার্ম করুন, রিটার্নের লস কমবে।</p>
         <ul className="mt-3 space-y-2">
           {callList.map((o) => {
-            const r = riskFor(o.phone);
+            const r = riskFromOrders(orders, o.phone);
             return (
               <li key={o.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-white px-3.5 py-2.5">
                 <div>

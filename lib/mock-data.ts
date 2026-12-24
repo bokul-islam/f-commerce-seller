@@ -42,6 +42,7 @@ export interface Order {
   date: string;
   returnReason?: string;
   advancePaid?: number;
+  createdAt?: string; // ISO — আসল DB থেকে এলে থাকে
 }
 
 export const orders: Order[] = [
@@ -71,8 +72,8 @@ export interface CustomerHistory {
   cancelled: number;
 }
 
-export function historyFor(phone: string): CustomerHistory {
-  const mine = orders.filter((o) => o.phone === phone);
+export function historyFromOrders(list: Order[], phone: string): CustomerHistory {
+  const mine = list.filter((o) => o.phone === phone);
   return {
     phone,
     name: mine[0]?.customer ?? "অজানা কাস্টমার",
@@ -83,10 +84,11 @@ export function historyFor(phone: string): CustomerHistory {
   };
 }
 
+export const historyFor = (phone: string) => historyFromOrders(orders, phone);
+
 export type Risk = "low" | "medium" | "high" | "new-customer";
 
-export function riskFor(phone: string): { risk: Risk; label: string; color: string } {
-  const h = historyFor(phone);
+export function riskFromHistory(h: CustomerHistory): { risk: Risk; label: string; color: string } {
   if (h.total <= 1 && h.delivered === 0)
     return { risk: "new-customer", label: "নতুন কাস্টমার", color: "bg-gray-100 text-gray-700" };
   const bad = h.returned + h.cancelled;
@@ -97,7 +99,19 @@ export function riskFor(phone: string): { risk: Risk; label: string; color: stri
   return { risk: "low", label: "বিশ্বস্ত", color: "bg-green-100 text-green-800" };
 }
 
-export const products = [
+export const riskFor = (phone: string) => riskFromHistory(historyFor(phone));
+export const riskFromOrders = (list: Order[], phone: string) =>
+  riskFromHistory(historyFromOrders(list, phone));
+
+export interface Product {
+  id: string;
+  name: string;
+  price: number;
+  cost: number;
+  stock: number;
+}
+
+export const products: Product[] = [
   { id: "P-01", name: "কটন পাঞ্জাবি (নেভি, L)", price: 1250, cost: 720, stock: 34 },
   { id: "P-02", name: "থ্রি-পিস সেট (গোলাপি)", price: 1850, cost: 1050, stock: 18 },
   { id: "P-03", name: "ওয়্যারলেস ইয়ারবাড", price: 990, cost: 540, stock: 57 },

@@ -1,0 +1,37 @@
+import type { OrderStatus } from "./mock-data";
+
+export const phoneOk = (p: string) => /^01[3-9]\d{8}$/.test(p.trim());
+export const emailOk = (e: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e.trim());
+
+export function cleanText(v: unknown, max = 300): string {
+  return typeof v === "string" ? v.trim().slice(0, max) : "";
+}
+
+export function cleanAmount(v: unknown, max = 10_000_000): number | null {
+  const n = typeof v === "number" ? v : Number(v);
+  if (!Number.isFinite(n) || n < 0 || n > max) return null;
+  return Math.round(n);
+}
+
+// কোন স্ট্যাটাস থেকে কোথায় যাওয়া যায়
+export const allowedTransitions: Record<OrderStatus, OrderStatus[]> = {
+  new: ["confirmed", "cancelled"],
+  confirmed: ["shipped", "cancelled"],
+  shipped: ["delivered", "returned"],
+  delivered: [],
+  returned: [],
+  cancelled: [],
+};
+
+export const canTransition = (from: OrderStatus, to: OrderStatus) =>
+  allowedTransitions[from]?.includes(to) ?? false;
+
+export const returnReasonOptions = [
+  "ফোন ধরে নাই",
+  "নিতে চায় নাই",
+  "ঠিকানা ভুল",
+  "দেরিতে ডেলিভারি",
+  "পণ্যে সমস্যা",
+  "কাস্টমার বাতিল করেছে",
+  "অন্যান্য",
+];

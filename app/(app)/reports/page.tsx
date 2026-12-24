@@ -1,7 +1,13 @@
 import { Card, PageHeader, StatCard } from "@/components/ui";
-import { orders, cod, profit, returnReasons, taka, weeklySales } from "@/lib/mock-data";
+import { cod, profit, taka } from "@/lib/mock-data";
+import { getCurrentUser } from "@/lib/auth";
+import { getOrders, returnReasonsFromOrders, weeklyFromOrders } from "@/lib/data";
 
-export default function Reports() {
+export default async function Reports() {
+  const user = await getCurrentUser();
+  const orders = await getOrders(user?.shopId ?? null);
+  const returnReasons = returnReasonsFromOrders(orders);
+  const weeklySales = weeklyFromOrders(orders);
   const delivered = orders.filter((o) => o.status === "delivered");
   const returned = orders.filter((o) => o.status === "returned");
   const shipped = orders.filter((o) => o.status === "shipped" || o.status === "confirmed");
@@ -9,7 +15,7 @@ export default function Reports() {
   const totalProfit = delivered.reduce((s, o) => s + profit(o), 0);
   const codPending = shipped.reduce((s, o) => s + cod(o), 0);
   const returnLoss = returned.reduce((s, o) => s + o.deliveryCharge, 0);
-  const maxReason = Math.max(...returnReasons.map((r) => r.count));
+  const maxReason = Math.max(1, ...returnReasons.map((r) => r.count));
   const weekOrders = weeklySales.reduce((s, d) => s + d.orders, 0);
   const weekDelivered = weeklySales.reduce((s, d) => s + d.delivered, 0);
 
@@ -28,6 +34,7 @@ export default function Reports() {
           <h2 className="font-bold">রিটার্ন কেন হচ্ছে?</h2>
           <p className="mt-0.5 text-sm text-gray-500">সবচেয়ে বড় কারণে ব্যবস্থা নিলেই লস কমবে।</p>
           <div className="mt-4 space-y-3">
+            {returnReasons.length === 0 && <p className="text-sm text-gray-500">এখনো রিটার্ন/বাতিলের কারণ রেকর্ড হয়নি।</p>}
             {returnReasons.map((r) => (
               <div key={r.reason}>
                 <div className="flex justify-between text-sm">
@@ -51,9 +58,9 @@ export default function Reports() {
             <div className="flex justify-between"><dt className="text-gray-500">মোট অর্ডার</dt><dd className="font-semibold">{weekOrders}টি</dd></div>
             <div className="flex justify-between"><dt className="text-gray-500">ডেলিভারি হয়েছে</dt><dd className="font-semibold">{weekDelivered}টি</dd></div>
             <div className="flex justify-between"><dt className="text-gray-500">সফল ডেলিভারির হার</dt><dd className="font-semibold text-emerald-700">{Math.round((weekDelivered / weekOrders) * 100)}%</dd></div>
-            <div className="flex justify-between border-t border-gray-200 pt-2.5"><dt className="text-gray-500">Excel-এ হিসাব নামান</dt><dd><button className="font-semibold text-emerald-700 underline">ডাউনলোড (mock)</button></dd></div>
+            <div className="flex justify-between border-t border-gray-200 pt-2.5"><dt className="text-gray-500">Excel-এ হিসাব নামান</dt><dd><a href="/api/reports/export" className="font-semibold text-emerald-700 underline">CSV ডাউনলোড</a></dd></div>
           </dl>
-          <p className="mt-3 text-xs text-gray-400">সংখ্যাগুলো mock ডেটা থেকে। Backend এলে আসল হিসাব আসবে।</p>
+          {user?.demo && <p className="mt-3 text-xs text-gray-400">সংখ্যাগুলো demo ডেটা থেকে — DATABASE_URL যুক্ত হলে আসল হিসাব আসবে।</p>}
         </Card>
       </div>
     </div>
